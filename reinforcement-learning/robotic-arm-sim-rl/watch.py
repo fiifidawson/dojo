@@ -21,9 +21,9 @@ CHECKPOINT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tmp", "td
 CONTROL_FREQ = 20
 
 
-def load_actor(env):
+def load_actor(env, checkpoint=CHECKPOINT):
     """Build an actor whose layer sizes match the checkpoint, and load its weights."""
-    weights = T.load(CHECKPOINT, map_location="cpu")
+    weights = T.load(checkpoint, map_location="cpu")
     actor = ActorNetwork(
         input_dims=env.observation_space.shape,
         fc1_dims=weights["fc1.weight"].shape[0],

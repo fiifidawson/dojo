@@ -11,6 +11,7 @@ from network import CriticNetwork, ActorNetwork
 import warnings
 warnings.filterwarnings("ignore")
 from td3_torch import Agent
+from snapshots import latest_episode, save_snapshot
 
 
 if __name__ == '__main__':
@@ -24,6 +25,8 @@ if __name__ == '__main__':
         robots=["Panda"],
         # controller_configs=suite.load_part_controller_config(default_controller="JOINT_VELOCITY"),
         has_renderer=False,
+        has_offscreen_renderer=False,  # on by default, and leaks memory on every reset
+        hard_reset=False,  # reuse the simulation instead of rebuilding it each episode
         use_camera_obs=False,
         horizon=300,
         reward_shaping=True,
@@ -48,7 +51,9 @@ if __name__ == '__main__':
 
     agent.load_models()
 
-    for i in range(n_games):
+    first_episode = latest_episode()  # carry on the numbering after a restart
+
+    for i in range(first_episode, n_games):
         observation, info = env.reset()
         done = False
         score = 0
@@ -66,5 +71,6 @@ if __name__ == '__main__':
 
         if i % 100 == 0:
             agent.save_models()
+            save_snapshot(agent.actor.checkpoint_file, i)
 
         print(f'Episode: {i} Score: {score}')
