@@ -23,9 +23,10 @@ from snapshots import SNAPSHOT_DIR, list_snapshots
 warnings.filterwarnings("ignore")
 
 WINDOW = "Training stages"
-WIDTH, HEIGHT = 480, 360
+WIDTH, HEIGHT = 960, 720  # size of each video; larger is sharper but slower to record
+MAX_WINDOW = 1440, 1080  # the videos are shrunk to fit inside this when played together
 CONTROL_FREQ = 20
-RECORD_EVERY = 2  # record every 2nd step
+RECORD_EVERY = 1  # record every step; 2 halves the recording time but looks choppier
 FPS = CONTROL_FREQ / RECORD_EVERY
 
 
@@ -45,16 +46,18 @@ def pick_stages(tiles, wanted):
 
 
 def annotate(frame, episode, score, opened):
-    cv2.rectangle(frame, (0, 0), (WIDTH, 32), (30, 30, 30), -1)
-    cv2.putText(frame, f"After episode {episode}   score {score:.1f}", (10, 22),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
+    scale = WIDTH / 480  # keep the label readable at any video size
+    size, baseline, thick = 0.6 * scale, int(22 * scale), max(1, round(scale))
+    cv2.rectangle(frame, (0, 0), (WIDTH, int(32 * scale)), (30, 30, 30), -1)
+    cv2.putText(frame, f"After episode {episode}   score {score:.1f}", (int(10 * scale), baseline),
+                cv2.FONT_HERSHEY_SIMPLEX, size, (255, 255, 255), thick, cv2.LINE_AA)
     if opened:
-        cv2.putText(frame, "DOOR OPEN", (WIDTH - 125, 22),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (90, 220, 90), 2, cv2.LINE_AA)
+        cv2.putText(frame, "DOOR OPEN", (WIDTH - int(125 * scale), baseline),
+                    cv2.FONT_HERSHEY_SIMPLEX, size, (90, 220, 90), thick + 1, cv2.LINE_AA)
 
 
 def video_path(episode, camera):
-    return os.path.join(SNAPSHOT_DIR, f"ep{episode:06d}_{camera}.mp4")
+    return os.path.join(SNAPSHOT_DIR, f"ep{episode:06d}_{camera}_{WIDTH}x{HEIGHT}_{FPS:.0f}fps.mp4")
 
 
 def record(episodes, camera):
@@ -84,7 +87,7 @@ def record(episodes, camera):
         print(f"Recording episode {episode}...", flush=True)
         actor = load_actor(env, snapshots[episode])
         video = video_path(episode, camera)
-        partial = video.replace(".mp4", ".part.mp4")
+        partial = video.replace(".mp4", f".part{os.getpid()}.mp4")
         writer = cv2.VideoWriter(partial, cv2.VideoWriter_fourcc(*"mp4v"), FPS, (WIDTH, HEIGHT))
         if not writer.isOpened():
             raise SystemExit(f"OpenCV could not write {partial}")
@@ -108,7 +111,10 @@ def record(episodes, camera):
             if done:
                 break
         writer.release()
-        os.replace(partial, video)
+        try:
+            os.replace(partial, video)
+        except PermissionError:  # another viewer recorded it too, and is playing it right now
+            os.remove(partial)
         print(f"  score {score:.1f}, door {'opened' if opened else 'not opened'}", flush=True)
 
 
@@ -131,9 +137,19 @@ def get_videos(episodes, camera):
     return [video_path(episode, camera) for episode in episodes]
 
 
+def layout(count):
+    """Return the number of columns, and the size to show each video at, for this many videos."""
+    columns = math.ceil(math.sqrt(count))
+    rows = math.ceil(count / columns)
+    shrink = min(1, MAX_WINDOW[0] / (columns * WIDTH), MAX_WINDOW[1] / (rows * HEIGHT))
+    return columns, (int(WIDTH * shrink), int(HEIGHT * shrink))
+
+
 def show(frames):
     """Put the frames into one window. Return False once the user has asked to stop."""
-    columns = math.ceil(math.sqrt(len(frames)))
+    columns, size = layout(len(frames))
+    if size != (WIDTH, HEIGHT):
+        frames = [cv2.resize(frame, size, interpolation=cv2.INTER_AREA) for frame in frames]
     frames = frames + [np.zeros_like(frames[0])] * (-len(frames) % columns)
     rows = [np.hstack(frames[i:i + columns]) for i in range(0, len(frames), columns)]
     cv2.imshow(WINDOW, np.vstack(rows))
@@ -154,6 +170,10 @@ def play(videos):
             if not show(frames):
                 return False
             next_frame += 1 / FPS
+            while time.time() - next_frame > 1 / FPS:  # too slow: skip frames to stay at real speed
+                if not any([player.grab() for player in players]):
+                    break
+                next_frame += 1 / FPS
             time.sleep(max(0, next_frame - time.time()))
     finally:
         for player in players:
@@ -179,6 +199,8 @@ if __name__ == "__main__":
         videos = get_videos(pick_stages(args.tiles, args.stages), args.camera)
         if not window_created:
             cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+            columns, (width, height) = layout(len(videos))
+            cv2.resizeWindow(WINDOW, columns * width, math.ceil(len(videos) / columns) * height)
             window_created = True
         if not play(videos):
             break
