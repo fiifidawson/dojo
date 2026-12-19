@@ -41,7 +41,7 @@ if __name__ == '__main__':
                   noise=0)  # no exploration noise: show exactly what the robot learned
 
     n_games = 3
-    bast_score = 0
+    best_score = 0
     episode_identifier = f'0 - actor_learning_rate={actor_learning_rate} critic_learning_rate={critic_learning_rate} layer1_size={layer1_size} layer2_size={layer2_size}'
 
     agent.load_models()

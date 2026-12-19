@@ -46,31 +46,68 @@ if __name__ == '__main__':
 
     writer = SummaryWriter('logs')
     n_games = 10000
-    bast_score = 0
-    episode_identifier = f'0 - actor_learning_rate={actor_learning_rate} critic_learning_rate={critic_learning_rate} layer1_size={layer1_size} layer2_size={layer2_size}'
 
-    agent.load_models()
+    ## Experiment
+    
+    for experiment in range(10):
+        best_score = 0
+        episode_identifier = f'{experiment} - actor_learning_rate={actor_learning_rate} critic_learning_rate={critic_learning_rate} layer1_size={layer1_size} layer2_size={layer2_size}'
 
-    first_episode = latest_episode()  # carry on the numbering after a restart
+        # agent.load_models()
 
-    for i in range(first_episode, n_games):
-        observation, info = env.reset()
-        done = False
-        score = 0
+        first_episode = latest_episode()  # carry on the numbering after a restart
 
-        while not done:
-            action = agent.choose_action(observation)
-            next_observation, reward, terminated, truncated, info = env.step(action)
-            done = terminated or truncated
-            score+= reward
-            agent.remember(observation, action, reward, next_observation, done)
-            agent.learn()
-            observation = next_observation
+        for i in range(first_episode, n_games):
+            observation, info = env.reset()
+            done = False
+            score = 0
 
-        writer.add_scalar(f"Score - {episode_identifier}", score, global_step=i)
+            while not done:
+                action = agent.choose_action(observation)
+                next_observation, reward, terminated, truncated, info = env.step(action)
+                done = terminated or truncated
+                score+= reward
+                agent.remember(observation, action, reward, next_observation, done)
+                agent.learn()
+                observation = next_observation
 
-        if i % 100 == 0:
-            agent.save_models()
-            save_snapshot(agent.actor.checkpoint_file, i)
+            writer.add_scalar(f"Score - {episode_identifier}", score, global_step=i)
 
-        print(f'Episode: {i} Score: {score}')
+            if i % 100 == 0:
+                agent.save_models()
+                save_snapshot(agent.actor.checkpoint_file, i)
+
+            print(f'Episode: {i} Score: {score}')
+
+            actor_learning_rate = actor_learning_rate * 0.8
+
+    ## Main
+    
+    # best_score = 0
+    # episode_identifier = f'{experiment} - actor_learning_rate={actor_learning_rate} critic_learning_rate={critic_learning_rate} layer1_size={layer1_size} layer2_size={layer2_size}'
+
+    # # agent.load_models()
+
+    # first_episode = latest_episode()  # carry on the numbering after a restart
+
+    # for i in range(first_episode, n_games):
+    #     observation, info = env.reset()
+    #     done = False
+    #     score = 0
+
+    #     while not done:
+    #         action = agent.choose_action(observation)
+    #         next_observation, reward, terminated, truncated, info = env.step(action)
+    #         done = terminated or truncated
+    #         score+= reward
+    #         agent.remember(observation, action, reward, next_observation, done)
+    #         agent.learn()
+    #         observation = next_observation
+
+    #     writer.add_scalar(f"Score - {episode_identifier}", score, global_step=i)
+
+    #     if i % 100 == 0:
+    #         agent.save_models()
+    #         save_snapshot(agent.actor.checkpoint_file, i)
+
+    #     print(f'Episode: {i} Score: {score}')
